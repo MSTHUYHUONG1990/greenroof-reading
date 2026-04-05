@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>IELTS PRO</title>
+
+<style>
+body{
+  font-family: Arial;
+  margin:0;
+  background:linear-gradient(135deg,#667eea,#764ba2);
+  color:#333;
+}
+.container{
+  max-width:1000px;
+  margin:auto;
+  background:#fff;
+  padding:20px;
+  margin-top:20px;
+  border-radius:12px;
+}
+h1,h2{text-align:center}
+input,button{
+  padding:10px;
+  margin:5px;
+  border-radius:6px;
+}
+button{
+  background:#667eea;
+  color:white;
+  border:none;
+  cursor:pointer;
+}
+.question{
+  padding:10px;
+  border-bottom:1px solid #ddd;
+}
+.correct{color:green}
+.wrong{color:red}
+.timer{
+  position:fixed;
+  top:10px;
+  right:10px;
+  background:red;
+  color:white;
+  padding:10px;
+  border-radius:10px;
+}
+table{
+  width:100%;
+  border-collapse:collapse;
+}
+th,td{
+  border:1px solid #ddd;
+  padding:8px;
+}
+</style>
+</head>
+
+<body>
+
+<div class="timer" id="timer" style="display:none"></div>
+
+<div class="container" id="login">
+<h1>IELTS Reading PRO</h1>
+<input id="name" placeholder="Họ tên"><br>
+<input id="class" placeholder="Lớp"><br>
+<button onclick="start()">Bắt đầu</button>
+</div>
+
+<div class="container" id="quiz" style="display:none">
+<h2>Bài kiểm tra</h2>
+<div id="questions"></div>
+<button onclick="submitQuiz()">Nộp bài</button>
+</div>
+
+<div class="container" id="result" style="display:none"></div>
+
+<div class="container">
+<h2>Bảng lớp học</h2>
+<button onclick="exportExcel()">Xuất Excel</button>
+<button onclick="clearData()">Xóa</button>
+<table>
+<thead>
+<tr><th>STT</th><th>Tên</th><th>Lớp</th><th>Đúng</th><th>Điểm</th><th>Thời gian</th></tr>
+</thead>
+<tbody id="tableData"></tbody>
+</table>
+</div>
+
+<script>
+
+// DATA (rút gọn demo - bạn có thể giữ nguyên bản 100 câu như trước)
+const words = [
+["green roofs","mái nhà xanh"],
+["rooftops","mái nhà"],
+["vegetable gardens","vườn rau"],
+["lush foliage","tán lá xanh tốt"],
+["private companies","công ty tư nhân"],
+["city authorities","chính quyền thành phố"],
+["invest in","đầu tư vào"],
+["wide-ranging benefits","lợi ích rộng lớn"],
+["energy costs","chi phí năng lượng"],
+["mitigate","giảm thiểu"]
+];
+
+// RANDOM FULL 100 nếu cần -> copy data cũ vào đây
+
+function shuffle(a){return a.sort(()=>Math.random()-0.5);}
+
+let questions=[];
+let student={};
+let timeLeft=2400; // 40 phút
+let timerInterval;
+
+// CHỐNG RELOAD
+if(localStorage.getItem("inProgress")){
+  alert("Không được reload khi đang làm bài!");
+  localStorage.removeItem("inProgress");
+}
+
+function start(){
+  student.name=name.value;
+  student.class=document.getElementById("class").value;
+  if(!student.name||!student.class) return alert("Nhập đủ!");
+
+  localStorage.setItem("inProgress",true);
+
+  login.style.display="none";
+  quiz.style.display="block";
+  timer.style.display="block";
+
+  createQuestions();
+  loadQ();
+  startTimer();
+}
+
+function createQuestions(){
+  questions = shuffle(words).map(w=>{
+    let correct=w[1];
+    let wrongs=shuffle(words.map(x=>x[1]).filter(x=>x!==correct)).slice(0,3);
+    let options=shuffle([correct,...wrongs]);
+    return {q:w[0],options,correct:options.indexOf(correct)};
+  });
+}
+
+function loadQ(){
+  questions.forEach((q,i)=>{
+    let html=`<div class="question"><b>Câu ${i+1}: ${q.q}</b><br>`;
+    q.options.forEach((op,j)=>{
+      html+=`<label><input type="radio" name="q${i}" value="${j}"> ${op}</label><br>`;
+    });
+    html+=`</div>`;
+    questionsDiv.innerHTML+=html;
+  });
+}
+
+function startTimer(){
+  timerInterval=setInterval(()=>{
+    let min=Math.floor(timeLeft/60);
+    let sec=timeLeft%60;
+    timer.innerText=`${min}:${sec<10?'0':''}${sec}`;
+    timeLeft--;
+    if(timeLeft<=0){
+      clearInterval(timerInterval);
+      submitQuiz();
+    }
+  },1000);
+}
+
+function submitQuiz(){
+  clearInterval(timerInterval);
+  localStorage.removeItem("inProgress");
+
+  let correct=0;
+  let html="";
+  questions.forEach((q,i)=>{
+    let c=document.querySelector(`input[name=q${i}]:checked`);
+    let u=c?c.value:-1;
+    if(u==q.correct) correct++;
+    html+=`Câu ${i+1}: <span class="${u==q.correct?'correct':'wrong'}">${u==q.correct?'Đúng':'Sai'}</span><br>`;
+  });
+
+  let score=(correct/questions.length*10).toFixed(2);
+
+  quiz.style.display="none";
+  result.style.display="block";
+  result.innerHTML=`
+  <h2>Kết quả</h2>
+  <p>Đúng: ${correct}</p>
+  <p>Điểm: ${score}</p>
+  ${html}
+  <button onclick="location.reload()">Làm lại</button>
+  `;
+
+  save(correct,score);
+}
+
+function save(c,s){
+  let arr=JSON.parse(localStorage.getItem("data")||"[]");
+  arr.push({
+    name:student.name,
+    class:student.class,
+    correct:c,
+    score:s,
+    time:new Date().toLocaleString()
+  });
+  localStorage.setItem("data",JSON.stringify(arr));
+  loadTable();
+}
+
+function loadTable(){
+  let arr=JSON.parse(localStorage.getItem("data")||"[]");
+  let html="";
+  arr.forEach((d,i)=>{
+    html+=`<tr>
+    <td>${i+1}</td>
+    <td>${d.name}</td>
+    <td>${d.class}</td>
+    <td>${d.correct}</td>
+    <td>${d.score}</td>
+    <td>${d.time}</td>
+    </tr>`;
+  });
+  tableData.innerHTML=html;
+}
+loadTable();
+
+function clearData(){
+  localStorage.removeItem("data");
+  loadTable();
+}
+
+// EXPORT EXCEL
+function exportExcel(){
+  let arr=JSON.parse(localStorage.getItem("data")||"[]");
+  let csv="STT,Tên,Lớp,Đúng,Điểm,Thời gian\n";
+  arr.forEach((d,i)=>{
+    csv+=`${i+1},${d.name},${d.class},${d.correct},${d.score},${d.time}\n`;
+  });
+
+  let blob=new Blob([csv],{type:"text/csv"});
+  let a=document.createElement("a");
+  a.href=URL.createObjectURL(blob);
+  a.download="ketqua.csv";
+  a.click();
+}
+
+</script>
+
+</body>
+</html>
